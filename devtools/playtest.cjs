@@ -152,16 +152,20 @@ async function main() {
 
   // 10. Position updates as AI cars are passed: restart, then mid-track
   // puts the player first (AI are still near the line), just past the
-  // line puts the player last.
+  // line puts the player last. Wait until the AI have had a full second
+  // of racing before the second teleport: with per-car acceleration
+  // (v3 garage) the slowest AI is still under 100 px at 0.7 s, which
+  // made the old timing knife-edge.
   await page.keyboard.press('KeyR');
   await waitFor(page, () => window.__game.state === 'race', 6000, 'race after R');
   await g((L2) => window.__game.debug.teleportPlayer(0.5 * L2, { lateral: 0 }), L);
   await sleep(300);
   const posMid = await g(() => window.__game.debug.position());
+  await waitFor(page, () => window.__game.raceTime >= 1.2, 6000, 'raceTime 1.2s');
   await g((L2) => window.__game.debug.teleportPlayer(100, { lateral: 0 }), L);
   await sleep(300);
   const posBack = await g(() => window.__game.debug.position());
-  check('position updates when passing AI', posMid === 1 && posBack >= 3, `mid-track P${posMid}, back P${posBack} (slow AI still under 100px at that point)`);
+  check('position updates when passing AI', posMid === 1 && posBack >= 3, `mid-track P${posMid}, back P${posBack}`);
 
   // 11. Minimap draws four dots.
   const dots = await g(() => window.__game.minimapDots);
