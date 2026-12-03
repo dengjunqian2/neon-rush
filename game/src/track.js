@@ -56,6 +56,11 @@ export let oilSlicks = [];
 export let startPoint = { x: 0, y: 0, angle: 0 };
 export let currentTrackId = 0;
 export let currentTheme = THEMES.night;
+// The active circuit's weather: 'Clear', 'Light rain', 'Storm' or
+// 'Fog'. The renderer draws rain streaks or fog from it, and the
+// physics give wet circuits a dry line (full grip on the racing line,
+// less grip off it).
+export let currentWeather = 'Clear';
 
 // The start/finish line sits 200 px along the long bottom straight, so
 // the grid slots behind it are on flat road pointing straight ahead,
@@ -104,6 +109,7 @@ export function loadTrack(def) {
   startPoint = pointAt(START_S);
   currentTrackId = def.id;
   currentTheme = THEMES[def.theme];
+  currentWeather = def.weather || 'Clear';
 }
 
 function wrapS(s) {

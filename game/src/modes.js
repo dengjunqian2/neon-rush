@@ -1,6 +1,7 @@
-// Neon Rush — the race modes: one Grand Prix, a championship, a solo
-// time trial, an elimination race and a drift contest. Each mode is
-// data plus a few rules; the game object in main.js runs them.
+// Neon Rush — the race modes: one Grand Prix, a championship over one
+// of three cups, a solo time trial, an elimination race and a drift
+// contest. Each mode is data plus a few rules; the game object in
+// main.js runs them.
 export const MODES = [
   {
     id: 'race',
@@ -12,10 +13,9 @@ export const MODES = [
   {
     id: 'champ',
     name: 'Championship',
-    desc: '3 rounds, 3 circuits. Points 10-6-4-2 — most points wins.',
+    desc: '3 rounds, one cup. Points 10-6-4-2 — most points wins.',
     laps: 3,
     cars: 4,
-    rounds: [0, 2, 4],
     points: [10, 6, 4, 2],
   },
   {
@@ -42,5 +42,28 @@ export const MODES = [
     cars: 4,
     duration: 120,
     medals: { gold: 2500, silver: 1500, bronze: 800 },
+  },
+];
+
+// The three cups: each is a 3-round championship over its own circuits.
+// Winning a cup earns its cup medal on top of the championship medal.
+export const CUPS = [
+  {
+    id: 'neon',
+    name: 'Neon Cup',
+    desc: 'Harbor Lights, Neon Streets, Coastline Sweep',
+    tracks: [0, 2, 4],
+  },
+  {
+    id: 'storm',
+    name: 'Storm Cup',
+    desc: 'Summit Hairpins, Dune Ring, Thunder Bay',
+    tracks: [3, 5, 8],
+  },
+  {
+    id: 'apex',
+    name: 'Apex Cup',
+    desc: 'Aurora Ridge, Canyon Run, Ember Valley',
+    tracks: [6, 9, 11],
   },
 ];

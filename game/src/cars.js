@@ -4,7 +4,7 @@
 // pads, avoid oil where they can, rubber-band to the player, and make a
 // visible human-like mistake now and then (overshoot a corner, recover).
 import { AI, BOOST, CAR, DRIFT, OIL, SPIN, TRACK } from './config.js';
-import { boostPads, nearestOnTrack, oilSlicks, pointAt, trackLength } from './track.js';
+import { boostPads, currentWeather, nearestOnTrack, oilSlicks, pointAt, trackLength } from './track.js';
 
 export function makeCar(opts) {
   return {
@@ -80,6 +80,12 @@ export function stepCar(car, ctl, dt, fx) {
   } else {
     const near = nearestOnTrack(car.x, car.y, car.s);
     car.offTrack = near.dist > TRACK.halfWidth;
+    // Wet weather: the racing line stays dry. On a wet circuit the car
+    // keeps full grip within 25 px of the centre line and loses a fifth
+    // of its grip off the line — the dry line is the fast line in the
+    // rain, for the player and the AI alike.
+    const wet = currentWeather === 'Light rain' || currentWeather === 'Storm';
+    const grip = wet && near.dist >= 25 ? ST.grip * 0.8 : ST.grip;
     let top = car.offTrack ? CAR.offroadTop : ST.topSpeed;
     if (car.boostTimer > 0) top *= BOOST.topMultiplier;
     if (ctl.up) {
@@ -107,7 +113,7 @@ export function stepCar(car, ctl, dt, fx) {
       car.driftScore += Math.abs(car.speed) * dt * 0.1;
       if (fxOut.smoke) fxOut.smoke(car);
     } else {
-      car.slide *= Math.max(0, 1 - ST.grip * dt);
+      car.slide *= Math.max(0, 1 - grip * dt);
       if (wasDrifting && car.driftTime > DRIFT.minTimeForBurst && !car.offTrack) {
         // A clean drift exit pays a short speed burst.
         car.speed = Math.min(car.speed + DRIFT.burst, ST.topSpeed * 1.12);

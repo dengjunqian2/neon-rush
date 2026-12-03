@@ -2,11 +2,11 @@
 // smoke, tyre marks, speed lines, minimap, HUD, and the title, countdown,
 // pause and results screens.
 import { TRACK, VIEW } from './config.js';
-import { GARAGE } from './garage.js';
-import { medalCount } from './medals.js';
-import { MODES } from './modes.js';
+import { CLASSES, GARAGE, PARTS, ownedParts, partBonuses } from './garage.js';
+import { MEDALS, featCount, loadMedals, medalCount } from './medals.js';
+import { CUPS, MODES } from './modes.js';
 import { makeRng } from './random.js';
-import { boostPads, currentTheme, currentTrackId, gates, oilSlicks, startPoint, trackBounds, trackLength, trackSamples } from './track.js';
+import { boostPads, currentTheme, currentTrackId, currentWeather, gates, oilSlicks, startPoint, trackBounds, trackLength, trackSamples } from './track.js';
 import { TRACKS } from './tracks.js';
 
 function fmt(seconds) {
@@ -418,39 +418,163 @@ function drawTitle(ctx, game) {
   grad.addColorStop(0, '#19d3ff');
   grad.addColorStop(1, '#ff2d95');
   ctx.fillStyle = grad;
-  ctx.font = 'bold 92px sans-serif';
+  ctx.font = 'bold 84px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('NEON RUSH', VIEW.width / 2, 150);
+  ctx.fillText('NEON RUSH', VIEW.width / 2, 118);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '22px sans-serif';
-  ctx.fillText('6 circuits · 5 modes · 8 cars · 24 medals', VIEW.width / 2, 195);
-  // Selection rows: track / mode / car. Arrow keys move between rows
-  // and cycle the values; the active row is gold.
-  const track = TRACKS[game.sel.track];
+  ctx.font = '20px sans-serif';
+  ctx.fillText('12 circuits · 5 modes · 12 cars · 36 medals · 36 feats · 24 parts · 3 cups · 4 weathers', VIEW.width / 2, 156);
+  // Track grid: all twelve circuits on screen, the selected one gold.
+  // Arrow keys move between rows; LEFT/RIGHT cycles the track.
+  const cols = [240, 640, 1040];
+  TRACKS.forEach((t, i) => {
+    const x = cols[i % 3];
+    const y = 208 + Math.floor(i / 3) * 40;
+    const selected = game.sel.track === i;
+    ctx.font = selected ? 'bold 18px sans-serif' : '17px sans-serif';
+    ctx.fillStyle = selected ? '#ffc828' : 'rgba(255,255,255,0.55)';
+    ctx.fillText(`${selected ? '▶ ' : ''}${t.name} (${t.weather})`, x, y);
+  });
+  // Selection rows: mode / cup / car. Arrow keys move between rows and
+  // cycle the values; the active row is gold.
   const mode = MODES[game.sel.mode];
+  const cup = CUPS[game.sel.cup];
   const car = GARAGE[game.sel.car];
+  const isChamp = mode.id === 'champ';
   const rows = [
-    `TRACK   ◀  ${track.name}  (${track.theme})  ▶`,
-    `MODE   ◀  ${mode.name} — ${mode.desc}  ▶`,
-    `CAR   ◀  ${car.name}  ·  ${car.desc}  ▶`,
+    { text: `MODE   ◀  ${mode.name} — ${mode.desc}  ▶`, dim: false },
+    { text: isChamp ? `CUP   ◀  ${cup.name} — ${cup.desc}  ▶` : `CUP   ${cup.name} — Championship only`, dim: !isChamp },
+    { text: `CAR   ◀  ${car.name} · ${car.class} · ${car.desc}  ▶`, dim: false },
   ];
-  rows.forEach((text, i) => {
-    const active = game.sel.row === i;
+  rows.forEach((row, i) => {
+    const active = game.sel.row === i + 1;
     ctx.font = active ? 'bold 24px sans-serif' : '20px sans-serif';
-    ctx.fillStyle = active ? '#ffc828' : 'rgba(255,255,255,0.6)';
-    ctx.fillText(text, VIEW.width / 2, 260 + i * 44);
+    ctx.fillStyle = row.dim ? 'rgba(255,255,255,0.35)' : active ? '#ffc828' : 'rgba(255,255,255,0.6)';
+    ctx.fillText(row.text, VIEW.width / 2, 408 + i * 44);
   });
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '18px sans-serif';
-  ctx.fillText('↑ ↓ choose row      ← → change      ENTER start', VIEW.width / 2, 430);
-  ctx.fillText('UP / W accelerate    DOWN / S brake    LEFT / RIGHT steer    SPACE drift', VIEW.width / 2, 462);
-  ctx.fillText('Boost pads give a 1.2 s speed boost — oil slicks spin you out. P pause, M mute.', VIEW.width / 2, 494);
-  ctx.fillText(`Medals ${medalCount()} / 24      Best lap: ${fmt(game.bestLap)}`, VIEW.width / 2, 536);
+  ctx.fillText('↑ ↓ choose row      ← → change      ENTER start      G garage      B medal wall', VIEW.width / 2, 578);
+  ctx.fillText('UP / W accelerate    DOWN / S brake    LEFT / RIGHT steer    SPACE drift', VIEW.width / 2, 610);
+  ctx.fillText('Boost pads give a 1.2 s speed boost — oil slicks spin you out. P pause, M mute.', VIEW.width / 2, 642);
+  ctx.fillText(`Medals ${medalCount()} / 36      Feats ${featCount()} / 36      Best lap: ${fmt(game.bestLap)}`, VIEW.width / 2, 684);
   const pulse = 0.55 + 0.45 * Math.sin(game.time * 4);
   ctx.globalAlpha = pulse;
   ctx.fillStyle = '#ffc828';
   ctx.font = 'bold 28px sans-serif';
-  ctx.fillText('ENTER or CLICK to start', VIEW.width / 2, 600);
+  ctx.fillText('ENTER or CLICK to start', VIEW.width / 2, 740);
+  ctx.restore();
+}
+
+// The garage: twelve cars in four classes, and the 24-part bench — one
+// part owned per medal earned, every owned part fitted.
+function drawGarage(ctx, game) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,4,10,0.94)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffc828';
+  ctx.font = 'bold 56px sans-serif';
+  ctx.fillText('GARAGE', VIEW.width / 2, 88);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '20px sans-serif';
+  ctx.fillText('12 cars in 4 classes · 24 parts — one part per medal earned, every owned part fitted', VIEW.width / 2, 126);
+  const blocks = [
+    { x: 40, y: 155 },
+    { x: 660, y: 155 },
+    { x: 40, y: 400 },
+    { x: 660, y: 400 },
+  ];
+  CLASSES.forEach((cls, ci) => {
+    const b = blocks[ci];
+    const cars = GARAGE.filter((c) => c.class === cls);
+    ctx.fillStyle = '#19d3ff';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${cls} CLASS`, b.x + 10, b.y + 30);
+    cars.forEach((car, i) => {
+      const y = b.y + 62 + i * 56;
+      ctx.fillStyle = car.color;
+      ctx.beginPath();
+      ctx.arc(b.x + 24, y - 6, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(car.name, b.x + 44, y);
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.font = '16px sans-serif';
+      ctx.fillText(`${car.topSpeed} top · ${car.accel} acc · ${car.grip} grip — ${car.desc}`, b.x + 150, y);
+    });
+  });
+  const owned = ownedParts();
+  const bonuses = partBonuses();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText(`PARTS — ${owned.length} / 24 fitted`, VIEW.width / 2, 668);
+  PARTS.forEach((p, i) => {
+    const x = 116 + i * 46;
+    const y = 690;
+    ctx.fillStyle = i < owned.length ? '#ffc828' : 'rgba(255,255,255,0.12)';
+    roundRect(ctx, x, y, 34, 34, 6);
+    ctx.fill();
+    if (i < owned.length) {
+      ctx.fillStyle = '#111111';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('✓', x + 17, y + 23);
+    }
+  });
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = '18px sans-serif';
+  ctx.fillText(`Fitted bonus: +${bonuses.topSpeed} top speed · +${bonuses.grip.toFixed(2)} grip · +${bonuses.accel} acceleration`, VIEW.width / 2, 752);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.font = '16px sans-serif';
+  ctx.fillText('Press any key to go back', VIEW.width / 2, 784);
+  ctx.restore();
+}
+
+// The medal wall: all 36 medals in a grid, earned ones gold; feats
+// counted underneath.
+function drawMedals(ctx, game) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,4,10,0.94)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffc828';
+  ctx.font = 'bold 56px sans-serif';
+  ctx.fillText('MEDAL WALL', VIEW.width / 2, 88);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '20px sans-serif';
+  ctx.fillText(`Medals ${medalCount()} / 36 · Feats ${featCount()} / 36`, VIEW.width / 2, 126);
+  const earnedSet = new Set(Object.keys(loadMedals()));
+  const trunc = (text, maxW) => {
+    if (ctx.measureText(text).width <= maxW) return text;
+    let t = text;
+    while (t.length > 0 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+    return t + '…';
+  };
+  MEDALS.forEach((m, i) => {
+    const col = i % 6;
+    const row = Math.floor(i / 6);
+    const x = 40 + col * 205;
+    const y = 158 + row * 96;
+    const earned = earnedSet.has(m.id);
+    ctx.fillStyle = earned ? 'rgba(255,200,40,0.16)' : 'rgba(255,255,255,0.05)';
+    roundRect(ctx, x, y, 195, 86, 8);
+    ctx.fill();
+    ctx.strokeStyle = earned ? '#ffc828' : 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = earned ? 2 : 1;
+    ctx.stroke();
+    ctx.fillStyle = earned ? '#ffc828' : 'rgba(255,255,255,0.55)';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(trunc(earned ? '★ ' + m.name : m.name, 183), x + 97, y + 36);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(trunc(m.desc, 183), x + 97, y + 58);
+  });
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.font = '16px sans-serif';
+  ctx.fillText('Press any key to go back', VIEW.width / 2, 770);
   ctx.restore();
 }
 
@@ -536,6 +660,13 @@ function drawResults(ctx, game) {
     ctx.fillText(`MEDAL EARNED: ${r.earnedMedal.name}`, VIEW.width / 2, y);
     y += 38;
   }
+  // Feat unlocked this race, if any.
+  if (r.earnedFeat) {
+    ctx.fillStyle = '#19d3ff';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`FEAT UNLOCKED: ${r.earnedFeat.name}`, VIEW.width / 2, y);
+    y += 38;
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.font = '20px sans-serif';
   ctx.fillText(
@@ -552,7 +683,7 @@ function drawResults(ctx, game) {
   ctx.restore();
 }
 
-// Rain streaks for rainy circuits: seeded per frame so they shimmer
+// Rain streaks for wet circuits: seeded per frame so they shimmer
 // without drifting with the game clock.
 function drawRain(ctx, game) {
   const rng = makeRng(777 + game.frame);
@@ -566,6 +697,28 @@ function drawRain(ctx, game) {
     ctx.moveTo(x, y);
     ctx.lineTo(x - 6, y + 18);
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Fog banks for foggy circuits: soft drifting blobs plus a light haze
+// over the whole view.
+function drawFog(ctx, game) {
+  const rng = makeRng(4242 + game.frame);
+  ctx.save();
+  ctx.fillStyle = 'rgba(200,210,225,0.10)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  for (let i = 0; i < 8; i += 1) {
+    const x = rng() * VIEW.width;
+    const y = rng() * VIEW.height;
+    const r = 90 + rng() * 90;
+    const g = ctx.createRadialGradient(x, y, 10, x, y, r);
+    g.addColorStop(0, 'rgba(200,210,225,0.16)');
+    g.addColorStop(1, 'rgba(200,210,225,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -618,8 +771,11 @@ export function draw(game) {
 
   drawTrack(ctx, game);
 
-  // Rain streaks on rainy circuits.
-  if (currentTheme.weather === 'rain') drawRain(ctx, game);
+  // Weather from the active circuit: rain streaks on wet circuits,
+  // fog banks on foggy ones. (v3 checked currentTheme.weather, a field
+  // that never existed, so its rain never drew — this is the fix.)
+  if (currentWeather === 'Light rain' || currentWeather === 'Storm') drawRain(ctx, game);
+  else if (currentWeather === 'Fog') drawFog(ctx, game);
 
   // Smoke puffs.
   for (const s of game.smoke) {
@@ -636,11 +792,15 @@ export function draw(game) {
   ctx.restore();
 
   drawSpeedLines(ctx, game);
-  if (game.state !== 'title') {
+  // The garage and medal wall are full screens of their own — the race
+  // HUD and minimap stay hidden behind them, not bleeding through.
+  if (game.state !== 'title' && game.state !== 'garage' && game.state !== 'medals') {
     drawMinimap(ctx, game);
     drawHud(ctx, game);
   }
   if (game.state === 'title') drawTitle(ctx, game);
+  else if (game.state === 'garage') drawGarage(ctx, game);
+  else if (game.state === 'medals') drawMedals(ctx, game);
   else if (game.state === 'countdown') drawCountdown(ctx, game);
   else if (game.state === 'paused') drawPause(ctx);
   else if (game.state === 'results') drawResults(ctx, game);
