@@ -4,8 +4,8 @@ const { chromium } = require('/home/hatch/workspace/pwtest2/node_modules/playwri
 const fs = require('node:fs');
 const path = require('node:path');
 
-const OUT = '/home/hatch/workspace/more-bounties/racing-game-v3/screenshots';
-const SHOTS = JSON.parse(fs.readFileSync('/home/hatch/workspace/more-bounties/racing-game-v3/shots.json', 'utf8'));
+const OUT = '/home/hatch/workspace/more-bounties/racing-game-v4/screenshots';
+const SHOTS = JSON.parse(fs.readFileSync('/home/hatch/workspace/more-bounties/racing-game-v4/shots.json', 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
