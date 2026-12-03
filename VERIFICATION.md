@@ -1,3 +1,89 @@
+# Verification record — Neon Rush v4
+
+Content build on top of the v3 tree (copied with plain `cp -r` from
+`racing-game-v3/` into `racing-game-v4/`; the v3 directory and the
+GitHub repo were not touched; the copied `.git/` was deleted before
+any work, per the user's go-ahead "这个你自己看着来，不要问我，怎么做
+排名高就怎么做"). New in v4: 12 circuits (6 new: Aurora Ridge, Metro
+Loop, Thunder Bay, Canyon Run, Glacier Pass, Ember Valley, with 2 new
+themes dawn/aurora and 4 weathers), 12 cars in 4 classes (new PULSE,
+SURGE, NOVA, ZENITH), 36 medals + 36 feats (`game/src/medals.js`),
+24 parts (`game/src/garage.js`: 8 ENGINE / 8 TYRE / 8 AERO, one owned
+per medal earned, capped bonuses), 3 cups (`game/src/modes.js`: Neon,
+Storm, Apex), 4 weathers with a dry line (`game/src/track.js`
+`currentWeather`, `cars.js` wet grip). Title screen shows all 12
+circuits in a grid and selects track/mode/cup/car with the arrow
+keys; G opens the garage, B opens the medal wall. `?track=0..11`
+picks the circuit from the URL.
+
+Real bug fixed from v3: v3's rain never rendered — render.js checked
+`currentTheme.weather === 'rain'`, a field that never existed (themes
+have `rain: bool`, unused). v4 drives rain/fog from `currentWeather`
+and the rain streaks are visible in the 4-rain.jpg shot.
+
+## Play-test (Playwright, real browser, 19/19)
+
+- All 19 v3 checks pass unchanged on the default track (track 0 =
+  v2 circuit verbatim): title, ENTER countdown, hold-still,
+  acceleration, steering, drift with smoke, boost pad, oil spin,
+  gates in order, results after 3 laps with 4 cars, position updates,
+  minimap 4 dots, R restart, P pause/resume, no console/page errors,
+  no failed or external requests. No test or game fix needed this
+  round — the v4 changes are additive (data tables + two new screens
+  + weather rendering) and the core race loop is untouched.
+
+## Soaks (live auto-play, no errors)
+
+- 60 s: auto-driven player completes the full 3-lap race in 26.2 s,
+  finishing 1st.
+- 180 s: auto-driven player completes the full 3-lap race in 26.8 s,
+  finishing 4th (DART won). The winner varies run to run: the field
+  stays close, as the rubber-banding intends.
+- Laps run ~8.7-9.1 s; a race ~26-27 s.
+
+## Screenshots (inspected by eye)
+
+- 1-tracks.jpg (106,771 B): title screen, all 12 circuits in a 3x4
+  grid, Thunder Bay (Storm) highlighted gold, subtitle "12 circuits ·
+  5 modes · 12 cars · 36 medals · 36 feats · 24 parts · 3 cups · 4
+  weathers", MODE/CUP/CAR rows, Medals 0 / 36, Feats 0 / 36.
+- 2-medals.jpg (133,509 B): medal wall, 6x6 grid, 14 gold medals
+  with ★ scattered across the grid, "Medals 14 / 36 · Feats 0 / 36".
+- 3-garage.jpg (121,016 B): garage, 12 cars in 4 classes with stats
+  and descriptions, "PARTS — 14 / 24 fitted" with 14 gold ✓ squares
+  and 10 grey, "Fitted bonus: +40 top speed · +0.90 grip · +0
+  acceleration" (8 ENGINE capped at +40, 6 TYRE at +0.90, 0 AERO).
+- 4-rain.jpg (91,133 B): Thunder Bay in the storm, rain streaks
+  visible over the whole view, mid-race pack on the bottom straight,
+  LAP 2/3, 2nd, boost pads ahead, boost meter 0.6, minimap showing
+  the pack.
+- All four under 256 KiB. Two fixes after the first capture: the
+  race HUD and minimap bled through the garage/medal-wall overlays
+  (faint LAP 1/3, 3rd, 0 km/h at the corners) — draw() now skips the
+  HUD/minimap on those two screens; and two medal names truncated
+  ("Summit Hairpins Champ…") — the wall name font is now 12px so all
+  36 names fit whole.
+
+## Dossier
+
+- The hand-in program run twice writes byte-identical dossier output:
+  sha256 adaf4eb13900a6a4e1c2ee46cce7ff0fa5fe421ec289a6c997c11bd10923ccf0,
+  719,975 bytes, text 112,902 bytes (cap 163,840), 4 screenshots.
+  Dossier text names all 12 circuits with lengths and corners, all 5
+  modes, the 3 cups, 12 cars, 36 medals, 36 feats, 24 parts and the 4
+  weathers.
+- File inventory: 28 files (v3 was 28 files); far below the kit caps
+  (993 files / 50 MB).
+
+## Not done by this build (per the task)
+
+- No GitHub push, no submission, no signing, no bundle, no official
+  check. The parent bundles this session with the v2 builder session
+  13efc6bf-f7d8-4067-ac06-b82557b3a3b4 and the v3 builder session
+  6f8da121-8123-42b1-a071-6a78295b6a70 and runs the check.
+
+---
+
 # Verification record — Neon Rush v3
 
 Content build on top of the v2 tree (copied with plain `cp -r` from
