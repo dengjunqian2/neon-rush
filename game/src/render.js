@@ -1,9 +1,13 @@
 // Neon Rush — all drawing: track, gates, pads, slicks, cars, particles,
 // smoke, tyre marks, speed lines, minimap, HUD, and the title, countdown,
 // pause and results screens.
-import { COLORS, TRACK, VIEW } from './config.js';
+import { TRACK, VIEW } from './config.js';
+import { GARAGE } from './garage.js';
+import { medalCount } from './medals.js';
+import { MODES } from './modes.js';
 import { makeRng } from './random.js';
-import { boostPads, gates, oilSlicks, startPoint, trackBounds, trackLength, trackSamples } from './track.js';
+import { boostPads, currentTheme, currentTrackId, gates, oilSlicks, startPoint, trackBounds, trackLength, trackSamples } from './track.js';
+import { TRACKS } from './tracks.js';
 
 function fmt(seconds) {
   if (seconds == null || !Number.isFinite(seconds)) return '--:--.-';
@@ -34,12 +38,22 @@ const FLOODS = [
   [150, 170], [1130, 170], [150, 620], [1130, 620],
 ];
 
-const trackPath = new Path2D();
-trackSamples.forEach((p, i) => {
-  if (i === 0) trackPath.moveTo(p[0], p[1]);
-  else trackPath.lineTo(p[0], p[1]);
-});
-trackPath.closePath();
+// The track path is rebuilt per circuit and cached by track id, so
+// switching tracks re-paths the road without re-sampling.
+const trackPaths = new Map();
+function getTrackPath() {
+  let p = trackPaths.get(currentTrackId);
+  if (!p) {
+    p = new Path2D();
+    trackSamples.forEach((pt, i) => {
+      if (i === 0) p.moveTo(pt[0], pt[1]);
+      else p.lineTo(pt[0], pt[1]);
+    });
+    p.closePath();
+    trackPaths.set(currentTrackId, p);
+  }
+  return p;
+}
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -52,19 +66,20 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function drawTrack(ctx, game) {
-  // Outer magenta glow, then cyan inner edge, then asphalt.
+  const trackPath = getTrackPath();
+  // Outer glow, then inner edge, then asphalt — all from the theme.
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255,45,149,0.55)';
+  ctx.strokeStyle = currentTheme.glow;
   ctx.lineWidth = TRACK.width + 10;
   ctx.stroke(trackPath);
-  ctx.strokeStyle = COLORS.edgeInner;
+  ctx.strokeStyle = currentTheme.edgeInner;
   ctx.globalAlpha = 0.85;
   ctx.lineWidth = TRACK.width + 2;
   ctx.stroke(trackPath);
   ctx.globalAlpha = 1;
-  ctx.strokeStyle = COLORS.asphalt;
+  ctx.strokeStyle = currentTheme.asphalt;
   ctx.lineWidth = TRACK.width - 4;
   ctx.stroke(trackPath);
   // Centre dashes.
@@ -272,11 +287,13 @@ function drawHud(ctx, game) {
   if (!p) return;
   ctx.save();
   ctx.textBaseline = 'alphabetic';
-  // Lap + position, big, top-left.
+  // Lap + position, big, top-left. Drift and elimination have no lap
+  // total, so they show the current lap only.
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 34px sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`LAP ${Math.min(p.lap, TRACK.laps)}/${TRACK.laps}`, 24, 52);
+  const lapTotal = game.mode === 'elim' || game.mode === 'drift' ? null : TRACK.laps;
+  ctx.fillText(lapTotal ? `LAP ${Math.min(p.lap, lapTotal)}/${lapTotal}` : `LAP ${p.lap}`, 24, 52);
   const pos = game.debug ? game.debug.position() : 4;
   ctx.fillStyle = p.color;
   ctx.font = 'bold 46px sans-serif';
@@ -288,6 +305,19 @@ function drawHud(ctx, game) {
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.font = '16px sans-serif';
   ctx.fillText(`BEST ${fmt(game.bestLap)}`, 24, 164);
+  // Mode status: drift score + clock, or the elimination countdown.
+  if (game.mode === 'drift') {
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`DRIFT ${Math.round(p.driftScore)}`, 24, 196);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(`TIME ${Math.max(0, Math.ceil(game.driftTimer))}s`, 24, 218);
+  } else if (game.mode === 'elim') {
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(`NEXT ELIMINATION ${Math.max(0, Math.ceil(game.elimTimer))}s`, 24, 196);
+  }
   // Speed, bottom-right.
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffffff';
@@ -390,20 +420,37 @@ function drawTitle(ctx, game) {
   ctx.fillStyle = grad;
   ctx.font = 'bold 92px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('NEON RUSH', VIEW.width / 2, 240);
+  ctx.fillText('NEON RUSH', VIEW.width / 2, 150);
   ctx.fillStyle = '#ffffff';
   ctx.font = '22px sans-serif';
-  ctx.fillText('Stay on the road, hit the boost pads, finish 3 laps first.', VIEW.width / 2, 300);
+  ctx.fillText('6 circuits · 5 modes · 8 cars · 24 medals', VIEW.width / 2, 195);
+  // Selection rows: track / mode / car. Arrow keys move between rows
+  // and cycle the values; the active row is gold.
+  const track = TRACKS[game.sel.track];
+  const mode = MODES[game.sel.mode];
+  const car = GARAGE[game.sel.car];
+  const rows = [
+    `TRACK   ◀  ${track.name}  (${track.theme})  ▶`,
+    `MODE   ◀  ${mode.name} — ${mode.desc}  ▶`,
+    `CAR   ◀  ${car.name}  ·  ${car.desc}  ▶`,
+  ];
+  rows.forEach((text, i) => {
+    const active = game.sel.row === i;
+    ctx.font = active ? 'bold 24px sans-serif' : '20px sans-serif';
+    ctx.fillStyle = active ? '#ffc828' : 'rgba(255,255,255,0.6)';
+    ctx.fillText(text, VIEW.width / 2, 260 + i * 44);
+  });
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '18px sans-serif';
-  ctx.fillText('UP / W accelerate    DOWN / S brake    LEFT / RIGHT steer    SPACE drift', VIEW.width / 2, 360);
-  ctx.fillText('Boost pads give a 1.2 s speed boost — oil slicks spin you out. P pause, M mute.', VIEW.width / 2, 392);
-  ctx.fillText(`Best lap: ${fmt(game.bestLap)}`, VIEW.width / 2, 440);
+  ctx.fillText('↑ ↓ choose row      ← → change      ENTER start', VIEW.width / 2, 430);
+  ctx.fillText('UP / W accelerate    DOWN / S brake    LEFT / RIGHT steer    SPACE drift', VIEW.width / 2, 462);
+  ctx.fillText('Boost pads give a 1.2 s speed boost — oil slicks spin you out. P pause, M mute.', VIEW.width / 2, 494);
+  ctx.fillText(`Medals ${medalCount()} / 24      Best lap: ${fmt(game.bestLap)}`, VIEW.width / 2, 536);
   const pulse = 0.55 + 0.45 * Math.sin(game.time * 4);
   ctx.globalAlpha = pulse;
   ctx.fillStyle = '#ffc828';
   ctx.font = 'bold 28px sans-serif';
-  ctx.fillText('ENTER or CLICK to start', VIEW.width / 2, 520);
+  ctx.fillText('ENTER or CLICK to start', VIEW.width / 2, 600);
   ctx.restore();
 }
 
@@ -417,6 +464,9 @@ function drawCountdown(ctx, game) {
   ctx.font = '22px sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.fillText('Hold still… GO on green', VIEW.width / 2, 480);
+  const track = TRACKS[game.sel.track];
+  const mode = MODES[game.sel.mode];
+  ctx.fillText(`${track.name} · ${mode.name}`, VIEW.width / 2, 520);
   ctx.restore();
 }
 
@@ -443,29 +493,80 @@ function drawResults(ctx, game) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffc828';
   ctx.font = 'bold 56px sans-serif';
-  ctx.fillText('RESULTS', VIEW.width / 2, 150);
+  ctx.fillText('RESULTS', VIEW.width / 2, 140);
   const pos = r.order.indexOf(game.player) + 1;
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 30px sans-serif';
-  ctx.fillText(`You finished ${ord(pos)} — ${fmt(r.totalTime)}`, VIEW.width / 2, 205);
+  ctx.fillText(`You finished ${ord(pos)} — ${fmt(r.totalTime)}`, VIEW.width / 2, 190);
+  let y = 240;
+  // Mode headline: drift score, or the championship standings.
+  if (r.mode === 'drift') {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText(`Drift score ${Math.round(r.driftScore)}`, VIEW.width / 2, y);
+    y += 40;
+  } else if (r.champStandings) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`Championship — round ${r.champRound} of ${r.champRounds}`, VIEW.width / 2, y);
+    y += 36;
+    r.champStandings.forEach((s) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = '20px sans-serif';
+      ctx.fillText(`${s.name} — ${s.pts} pts`, VIEW.width / 2, y);
+      y += 30;
+    });
+    y += 6;
+  }
   ctx.font = '22px sans-serif';
   r.order.forEach((car, i) => {
     ctx.fillStyle = car.color;
-    const t = car.finished ? fmt(car.finishTime) : `+${fmt(game.raceTime - car.finishTime)}`;
-    ctx.fillText(`${ord(i + 1)}   ${car.name}   ${car.finished ? t : 'racing'}`, VIEW.width / 2, 255 + i * 36);
+    let label;
+    if (r.mode === 'drift') label = `${Math.round(car.driftScore)} pts`;
+    else if (car.eliminated) label = 'eliminated';
+    else if (car.finished) label = fmt(car.finishTime);
+    else label = 'racing';
+    ctx.fillText(`${ord(i + 1)}   ${car.name}   ${label}`, VIEW.width / 2, y + i * 36);
   });
+  y += r.order.length * 36 + 16;
+  // Medal earned this race, if any.
+  if (r.earnedMedal) {
+    ctx.fillStyle = '#ffc828';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`MEDAL EARNED: ${r.earnedMedal.name}`, VIEW.width / 2, y);
+    y += 38;
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.font = '20px sans-serif';
   ctx.fillText(
     `Best lap ${fmt(r.bestLap)}    Boosts ${r.boosts}    Drifts ${r.drifts}    Spins ${r.spins}`,
     VIEW.width / 2,
-    430,
+    y,
   );
+  y += 52;
   const pulse = 0.6 + 0.4 * Math.sin(game.time * 4);
   ctx.globalAlpha = pulse;
   ctx.fillStyle = '#19d3ff';
   ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('Press R to race again — instant restart', VIEW.width / 2, 500);
+  ctx.fillText('Press R to race again — instant restart', VIEW.width / 2, y);
+  ctx.restore();
+}
+
+// Rain streaks for rainy circuits: seeded per frame so they shimmer
+// without drifting with the game clock.
+function drawRain(ctx, game) {
+  const rng = makeRng(777 + game.frame);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(180,200,255,0.35)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 60; i += 1) {
+    const x = rng() * VIEW.width;
+    const y = rng() * VIEW.height;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 6, y + 18);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -479,8 +580,9 @@ export function draw(game) {
   ctx.scale(zoom, zoom);
   ctx.translate(-VIEW.width / 2, -VIEW.height / 2);
 
-  // Night-race backdrop: dark asphalt, speckle, grandstands, trees.
-  ctx.fillStyle = '#07070d';
+  // Backdrop from the circuit theme: sky colour, speckle, grandstands,
+  // trees.
+  ctx.fillStyle = currentTheme.bg;
   ctx.fillRect(-40, -40, VIEW.width + 80, VIEW.height + 80);
   ctx.fillStyle = 'rgba(255,255,255,0.05)';
   for (const s of SPECKLES) {
@@ -515,6 +617,9 @@ export function draw(game) {
   }
 
   drawTrack(ctx, game);
+
+  // Rain streaks on rainy circuits.
+  if (currentTheme.weather === 'rain') drawRain(ctx, game);
 
   // Smoke puffs.
   for (const s of game.smoke) {

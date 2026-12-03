@@ -1,21 +1,13 @@
-// Neon Rush — the circuit: a closed loop of straights and curves with
-// one hairpin (tight left end), one S-curve (wiggle along the top) and one
-// long straight (the bottom, with two boost pads in sequence).
-// The centre line is a closed Catmull-Rom spline through control points;
-// progress is arc length along it, so gates, laps and the AI racing line
-// all read off the same numbers.
+// Neon Rush — the circuits, data-driven: a closed loop of straights
+// and curves with boost pads and oil slicks. The centre line is a
+// closed Catmull-Rom spline through control points; progress is arc
+// length along it, so gates, laps and the AI racing line all read off
+// the same numbers. loadTrack(def) rebuilds everything from a track
+// definition in tracks.js; the default is track 0, the v2 circuit
+// verbatim. All exports are live bindings: switching tracks updates
+// every module that imports them.
 import { TRACK } from './config.js';
-
-// Clockwise from the start line, which sits on the long bottom straight.
-const CONTROL = [
-  [280, 640], [920, 640], // long bottom straight (start/finish here)
-  [1080, 600], [1140, 470], [1120, 330], // right side, up
-  [1050, 200], [900, 150], // top-right corner
-  [760, 120], [620, 235], [480, 130], [340, 225], // S-curve along the top
-  [230, 170], [140, 220], // into the hairpin
-  [120, 330], [150, 440], [240, 480], // hairpin: tight left end
-  [180, 560], [225, 605], // back to the straight
-];
+import { THEMES, TRACKS } from './tracks.js';
 
 function catmullRom(p0, p1, p2, p3, t) {
   const t2 = t * t;
@@ -26,14 +18,14 @@ function catmullRom(p0, p1, p2, p3, t) {
   ];
 }
 
-function buildSamples() {
+function buildSamples(control) {
   const pts = [];
-  const n = CONTROL.length;
+  const n = control.length;
   for (let i = 0; i < n; i += 1) {
-    const p0 = CONTROL[(i - 1 + n) % n];
-    const p1 = CONTROL[i];
-    const p2 = CONTROL[(i + 1) % n];
-    const p3 = CONTROL[(i + 2) % n];
+    const p0 = control[(i - 1 + n) % n];
+    const p1 = control[i];
+    const p2 = control[(i + 1) % n];
+    const p3 = control[(i + 2) % n];
     for (let k = 0; k < TRACK.samplesPerSegment; k += 1) {
       pts.push(catmullRom(p0, p1, p2, p3, k / TRACK.samplesPerSegment));
     }
@@ -53,7 +45,66 @@ function buildSamples() {
   return { pts, cum, length, angles };
 }
 
-const S = buildSamples();
+// Current track state; loadTrack replaces it wholesale.
+let S = null;
+export let trackLength = 0;
+export let trackSamples = [];
+export let trackBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+export let gates = [];
+export let boostPads = [];
+export let oilSlicks = [];
+export let startPoint = { x: 0, y: 0, angle: 0 };
+export let currentTrackId = 0;
+export let currentTheme = THEMES.night;
+
+// The start/finish line sits 200 px along the long bottom straight, so
+// the grid slots behind it are on flat road pointing straight ahead,
+// not on the curved approach where cars would start pointing off-road.
+export const START_S = 200;
+
+export function loadTrack(def) {
+  S = buildSamples(def.control);
+  trackLength = S.length;
+  trackSamples = S.pts;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of S.pts) {
+    minX = Math.min(minX, p[0]);
+    minY = Math.min(minY, p[1]);
+    maxX = Math.max(maxX, p[0]);
+    maxY = Math.max(maxY, p[1]);
+  }
+  trackBounds = { minX, minY, maxX, maxY };
+  // 12 checkpoint gates, evenly spaced by arc length from the start
+  // line. Gate 0 is the start/finish line; passing the others in order
+  // is what counts a lap.
+  gates = [];
+  for (let i = 0; i < TRACK.gates; i += 1) {
+    const s = (START_S + (i / TRACK.gates) * S.length) % S.length;
+    const p = pointAt(s);
+    gates.push({ index: i, s, x: p.x, y: p.y, angle: p.angle });
+  }
+  // Boost pads, as fractions of a lap past the start line.
+  boostPads = def.pads.map((f) => {
+    const s = (START_S + f * S.length) % S.length;
+    const p = pointAt(s);
+    return { s, x: p.x, y: p.y, angle: p.angle };
+  });
+  // Oil slicks, placed off the racing line (offset sideways from the
+  // centre line) so they are visible and avoidable.
+  oilSlicks = def.oils.map((d) => {
+    const s = (START_S + d.f * S.length) % S.length;
+    const p = pointAt(s);
+    const nx = -Math.sin(p.angle);
+    const ny = Math.cos(p.angle);
+    return { s, x: p.x + nx * d.side, y: p.y + ny * d.side };
+  });
+  startPoint = pointAt(START_S);
+  currentTrackId = def.id;
+  currentTheme = THEMES[def.theme];
+}
 
 function wrapS(s) {
   let v = s % S.length;
@@ -124,67 +175,6 @@ export function nearestOnTrack(x, y, hintS = 0) {
   };
 }
 
-export const trackLength = S.length;
-export const trackSamples = S.pts;
-export const trackBounds = (() => {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const p of S.pts) {
-    minX = Math.min(minX, p[0]);
-    minY = Math.min(minY, p[1]);
-    maxX = Math.max(maxX, p[0]);
-    maxY = Math.max(maxY, p[1]);
-  }
-  return { minX, minY, maxX, maxY };
-})();
-
-// The start/finish line sits 200 px along the long bottom straight, so
-// the grid slots behind it are on flat road pointing straight ahead,
-// not on the curved approach where cars would start pointing off-road.
-export const START_S = 200;
-
-// 12 checkpoint gates, evenly spaced by arc length from the start line.
-// Gate 0 is the start/finish line; passing the others in order is what
-// counts a lap.
-export const gates = [];
-for (let i = 0; i < TRACK.gates; i += 1) {
-  const s = (START_S + (i / TRACK.gates) * S.length) % S.length;
-  const p = pointAt(s);
-  gates.push({ index: i, s, x: p.x, y: p.y, angle: p.angle });
-}
-
-// 6 boost pads, as fractions of a lap past the start line: two in
-// sequence on the long bottom straight, then one on the right straight,
-// one at the top corner exit, one after the S-curve and one at the
-// hairpin exit.
-const PAD_FRACTIONS = [0.02, 0.06, 0.25, 0.5, 0.67, 0.83];
-export const boostPads = PAD_FRACTIONS.map((f) => {
-  const s = (START_S + f * S.length) % S.length;
-  const p = pointAt(s);
-  return { s, x: p.x, y: p.y, angle: p.angle };
-});
-
-// 5 oil slicks, placed off the racing line (offset sideways from the
-// centre line) so they are visible and avoidable.
-const OIL_DEFS = [
-  { f: 0.13, side: 28 },
-  { f: 0.35, side: -28 },
-  { f: 0.57, side: 28 },
-  { f: 0.75, side: -28 },
-  { f: 0.9, side: 26 },
-];
-export const oilSlicks = OIL_DEFS.map((d) => {
-  const s = (START_S + d.f * S.length) % S.length;
-  const p = pointAt(s);
-  const nx = -Math.sin(p.angle);
-  const ny = Math.cos(p.angle);
-  return { s, x: p.x + nx * d.side, y: p.y + ny * d.side };
-});
-
-export const startPoint = pointAt(START_S);
-
 // Signed distance from the centre line: positive is left of travel.
 export function signedOffset(x, y, hintS) {
   const n = nearestOnTrack(x, y, hintS);
@@ -194,3 +184,6 @@ export function signedOffset(x, y, hintS) {
   const ny = Math.cos(n.angle);
   return { offset: dx * nx + dy * ny, nearest: n };
 }
+
+// Default track: track 0, the v2 circuit verbatim.
+loadTrack(TRACKS[0]);

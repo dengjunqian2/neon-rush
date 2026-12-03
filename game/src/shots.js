@@ -46,9 +46,10 @@ export function stageShot(name, game, helpers) {
   if (name === 'boost') {
     // Player on a boost pad at a corner exit, flames and speed lines,
     // boost meter full, 1st place, lap 2/3, an AI car close behind.
-    game.raceTime = 95.0;
-    game.bestLap = 41.2;
-    game.lapStartTime = 53.8;
+    // Laps run ~9 s, so lap 2 at ~19 s with a best lap of 8.9 s.
+    game.raceTime = 19.2;
+    game.bestLap = 8.9;
+    game.lapStartTime = 10.3;
     at(game, helpers, player, boostPads[3].s, 0, 700);
     setLap(player, 2, player.s);
     player.boostTimer = 1.0;
@@ -63,10 +64,10 @@ export function stageShot(name, game, helpers) {
   }
   if (name === 'danger') {
     // Player spinning on an oil slick at a corner, SPIN! banner, an AI
-    // car overtaking, position dropping to 3rd, lap 3/3, timer 2:31.0.
-    game.raceTime = 151.0;
-    game.bestLap = 40.8;
-    game.lapStartTime = 112.4;
+    // car overtaking, position dropping to 3rd, lap 3/3, timer 0:26.8.
+    game.raceTime = 26.8;
+    game.bestLap = 8.6;
+    game.lapStartTime = 18.2;
     game.banner = 'SPIN!';
     game.bannerT = 0.9;
     at(game, helpers, player, oilSlicks[2].s, 28, 180);
@@ -84,10 +85,11 @@ export function stageShot(name, game, helpers) {
     return;
   }
   if (name === 'finish') {
-    // Results screen: player finished 1st, total 2:47.6, best lap 0:40.8,
-    // 5 boosts, 9 drifts, 1 spin, the four cars in finishing order.
-    game.raceTime = 167.6;
-    game.bestLap = 40.8;
+    // Results screen: player finished 1st, total 0:26.4, best lap 0:08.5,
+    // 5 boosts, 9 drifts, 1 spin, the four cars in finishing order, and
+    // the Neon Streets champion medal (this shot runs on track 2).
+    game.raceTime = 26.4;
+    game.bestLap = 8.5;
     at(game, helpers, player, 0.02 * L, -20, 0);
     at(game, helpers, nova, 0.015 * L, 20, 0);
     at(game, helpers, amber, 0.01 * L, -20, 0);
@@ -99,29 +101,36 @@ export function stageShot(name, game, helpers) {
       car.lapsDone = 3;
       car.nextGate = 1;
     }
-    player.finishTime = 167.6;
-    nova.finishTime = 169.2;
-    amber.finishTime = 171.5;
-    volt.finishTime = 174.8;
+    player.finishTime = 26.4;
+    nova.finishTime = 27.9;
+    amber.finishTime = 29.2;
+    volt.finishTime = 31.5;
     player.boosts = 5;
     player.drifts = 9;
     player.spins = 1;
+    game.earnedMedal = { id: 'win-track-2', name: 'Neon Streets Champion', desc: 'Win a Grand Prix on Neon Streets.' };
     game.results = {
       order: [player, nova, amber, volt],
-      totalTime: 167.6,
-      bestLap: 40.8,
+      totalTime: 26.4,
+      bestLap: 8.5,
       boosts: 5,
       drifts: 9,
       spins: 1,
+      mode: 'race',
+      driftScore: 0,
+      champStandings: null,
+      champRound: 0,
+      champRounds: 0,
+      earnedMedal: game.earnedMedal,
     };
     return;
   }
   // Default: cover. Mid-race on the main straight, player in 2nd, lap 2/3,
-  // all four cars visible in a pack, a boost pad ahead, timer 1:24.3,
-  // best lap 0:41.2, minimap showing the pack.
-  game.raceTime = 84.3;
-  game.bestLap = 41.2;
-  game.lapStartTime = 43.1;
+  // all four cars visible in a pack, a boost pad ahead, timer 0:17.5,
+  // best lap 0:08.8, minimap showing the pack.
+  game.raceTime = 17.5;
+  game.bestLap = 8.8;
+  game.lapStartTime = 8.7;
   at(game, helpers, nova, 0.058 * L, -18, 420);
   setLap(nova, 2, nova.s);
   at(game, helpers, player, 0.042 * L, 16, 400);
