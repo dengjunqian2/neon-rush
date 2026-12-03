@@ -1,4 +1,4 @@
-// Neon Rush track geometry check (written for the v4 build). Verifies
+// Neon Rush track geometry check (written for the v4 build, kept for v5). Verifies
 // every circuit in tracks.js: the closed Catmull-Rom loop stays inside
 // the 1280x800 view (with room for the 110 px road), its length is in
 // the 2,200-3,000 px band, it does not cross itself, and it counts the
