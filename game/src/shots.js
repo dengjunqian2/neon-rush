@@ -3,8 +3,8 @@
 // in the staged state (render only, no simulation), so the frame is
 // deterministic and exactly what the game looks like at that moment.
 // The four scenes prove the content volume at a glance: the track
-// grid (all 12 circuits), the medal wall (36 medals), the garage
-// (12 cars in 4 classes, 24 parts), and a wet race on Thunder Bay.
+// grid (all 18 circuits), the medal wall (36 medals), the garage
+// (18 cars in 4 classes, 24 parts), and a wet race on Harbor Storm.
 import { unlockForShot } from './medals.js';
 import { boostPads, gates, oilSlicks, trackLength } from './track.js';
 
@@ -50,8 +50,8 @@ export function stageShot(name, game, helpers) {
   helpers.resetRace();
   const [player, nova, amber, volt] = game.cars;
   if (name === 'tracks') {
-    // Title screen: the grid shows all 12 circuits at once, the
-    // selected one (Thunder Bay, from ?track=8) highlighted gold, and
+    // Title screen: the grid shows all 18 circuits at once, the
+    // selected one (Forest Rally, from ?track=12) highlighted gold, and
     // the subtitle counts the full content. The circuit behind is the
     // selected track's grid.
     game.shotState = 'title';
@@ -78,7 +78,7 @@ export function stageShot(name, game, helpers) {
     game.shotState = 'garage';
     return;
   }
-  // Default: rain. Mid-race on Thunder Bay in the storm, player in 2nd,
+  // Default: rain. Mid-race on Harbor Storm in the storm, player in 2nd,
   // lap 2/3, rain streaks over the whole view, the dry line visible as
   // the pack holds the centre of the road, boost pad ahead, timer
   // 0:17.5, best lap 0:08.8, minimap showing the pack.

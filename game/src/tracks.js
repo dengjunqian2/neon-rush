@@ -1,10 +1,10 @@
-// Neon Rush — the circuits: twelve tracks, each a closed Catmull-Rom
+// Neon Rush — the circuits: eighteen tracks, each a closed Catmull-Rom
 // loop with its own theme, plus the theme palette the renderer uses.
 // Track 0 is the v2 circuit verbatim (same control points, same boost
 // pads, same oil slicks), so the default race, play-test and soaks run
-// exactly as they did. The other eleven are new layouts, all inside
+// exactly as they did. The other seventeen are new layouts, all inside
 // the 1280x800 view with no self-intersections and corners gentle
-// enough for the AI racing line. Four weathers across the twelve:
+// enough for the AI racing line. Four weathers across the eighteen:
 // Clear, Light rain, Storm and Fog.
 export const THEMES = {
   night: { bg: '#07070d', grass: '#0a0d0a', asphalt: '#17171f', edgeInner: '#19d3ff', edgeOuter: '#ff2d95' },
@@ -15,6 +15,8 @@ export const THEMES = {
   storm: { bg: '#0a0a12', grass: '#0a0c12', asphalt: '#16161f', edgeInner: '#ff2d95', edgeOuter: '#19d3ff' },
   dawn: { bg: '#170d0a', grass: '#100a08', asphalt: '#221410', edgeInner: '#ff9a5c', edgeOuter: '#ffc828' },
   aurora: { bg: '#04101a', grass: '#061014', asphalt: '#0e1a22', edgeInner: '#2dffc8', edgeOuter: '#b26bff' },
+  forest: { bg: '#031007', grass: '#06130a', asphalt: '#0f1a10', edgeInner: '#7dff2d', edgeOuter: '#ffc828' },
+  ice: { bg: '#0a1218', grass: '#0a1418', asphalt: '#16222c', edgeInner: '#bfe9ff', edgeOuter: '#4dd2ff' },
 };
 
 // Boost pads and oil slicks share the v2 fractions on every track: two
@@ -205,6 +207,95 @@ export const TRACKS = [
       [1080, 540], [1020, 400], [880, 340],
       [940, 220], [760, 160], [620, 260], [460, 160],
       [300, 200], [180, 320], [160, 460], [240, 560],
+    ],
+    pads: PAD_FRACTIONS,
+    oils: OIL_DEFS,
+  },
+  {
+    id: 12,
+    name: 'Forest Rally',
+    desc: 'A clear forest sprint — fast sweepers between the pines.',
+    theme: 'forest',
+    weather: 'Clear',
+    control: [
+      [280, 620], [900, 620],
+      [1060, 540], [1000, 420], [880, 380],
+      [960, 260], [820, 180], [680, 260], [560, 170],
+      [400, 220], [280, 300], [180, 420], [260, 540],
+    ],
+    pads: PAD_FRACTIONS,
+    oils: OIL_DEFS,
+  },
+  {
+    id: 13,
+    name: 'Ice Circuit',
+    desc: 'A foggy ice ring — slippery sweepers, no room to slide.',
+    theme: 'ice',
+    weather: 'Fog',
+    control: [
+      [300, 200], [700, 160], [1000, 200],
+      [1140, 400], [980, 560], [760, 620],
+      [600, 540], [420, 640], [240, 560], [160, 400], [240, 280],
+    ],
+    pads: PAD_FRACTIONS,
+    oils: OIL_DEFS,
+  },
+  {
+    id: 14,
+    name: 'Harbor Storm',
+    desc: 'A storm harbour — tight 90-degree corners, one chicane.',
+    theme: 'storm',
+    weather: 'Storm',
+    control: [
+      [260, 200], [1000, 200],
+      [1100, 320], [980, 360], [1080, 500], [1000, 620],
+      [600, 640], [280, 620], [180, 480], [300, 440], [180, 320],
+    ],
+    pads: PAD_FRACTIONS,
+    oils: OIL_DEFS,
+  },
+  {
+    id: 15,
+    name: 'Sunset Ridge',
+    desc: 'A sunset ridge — S-curves over the mountain crest.',
+    theme: 'sunset',
+    weather: 'Clear',
+    control: [
+      [320, 620], [880, 620],
+      [1080, 540], [1020, 420], [900, 360],
+      [980, 240], [800, 160], [640, 240], [480, 150],
+      [340, 210], [220, 320], [180, 470], [260, 560],
+    ],
+    pads: PAD_FRACTIONS,
+    oils: OIL_DEFS,
+  },
+  {
+    id: 16,
+    name: 'Neon Harbor',
+    desc: 'A neon harbour at night — the long straight, then the esses.',
+    theme: 'neon',
+    weather: 'Light rain',
+    control: [
+      [300, 640], [900, 640],
+      [1100, 580], [1120, 440], [1000, 340],
+      [1060, 220], [900, 150], [740, 190], [600, 130],
+      [460, 200], [320, 150], [200, 240], [150, 380],
+      [230, 480], [170, 570], [240, 610],
+    ],
+    pads: PAD_FRACTIONS,
+    oils: OIL_DEFS,
+  },
+  {
+    id: 17,
+    name: 'Midnight Peak',
+    desc: 'A clear midnight climb — two hairpins over the peak.',
+    theme: 'night',
+    weather: 'Clear',
+    control: [
+      [320, 620], [880, 620],
+      [1060, 550], [1080, 400], [960, 320],
+      [880, 200], [700, 160], [580, 250], [440, 160],
+      [300, 210], [190, 320], [170, 470], [250, 560],
     ],
     pads: PAD_FRACTIONS,
     oils: OIL_DEFS,

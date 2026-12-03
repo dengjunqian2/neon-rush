@@ -155,11 +155,14 @@ export function checkMedals(outcome) {
   if (outcome.playerPos <= 3) career.podiums += 1;
   if (outcome.playerPos === 1 && outcome.spins === 0) career.cleanWins += 1;
   const earned = [];
+  // Only medals in the 36-item list can be granted: a win on a circuit
+  // with no champion medal (the six v5 circuits) stores nothing, so the
+  // medal counter always matches the medal wall.
   const grant = (id) => {
-    if (!owned[id]) {
+    const m = MEDALS.find((x) => x.id === id);
+    if (m && !owned[id]) {
       owned[id] = 1;
-      const m = MEDALS.find((x) => x.id === id);
-      if (m) earned.push(m);
+      earned.push(m);
     }
   };
   if (outcome.mode === 'race' && outcome.playerPos === 1) {
@@ -204,11 +207,14 @@ export function checkFeats(outcome) {
   const career = loadCareer();
   const track = TRACKS[outcome.trackId] || TRACKS[0];
   const earned = [];
+  // Only feats in the 36-item list can be granted: finishing a race on
+  // a circuit with no finisher feat (the six v5 circuits) stores
+  // nothing, so the feat counter always matches the medal wall.
   const grant = (id) => {
-    if (!owned[id]) {
+    const f = FEATS.find((x) => x.id === id);
+    if (f && !owned[id]) {
       owned[id] = 1;
-      const f = FEATS.find((x) => x.id === id);
-      if (f) earned.push(f);
+      earned.push(f);
     }
   };
   if (outcome.finished) grant(`finish-${outcome.trackId}`);

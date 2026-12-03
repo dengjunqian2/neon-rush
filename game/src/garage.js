@@ -1,9 +1,8 @@
-// Neon Rush — the garage: twelve cars in four classes, plus the parts
+// Neon Rush — the garage: eighteen cars in four classes, plus the parts
 // bench. The player picks one on the title screen; the AI takes three
 // of the rest. topSpeed is px/s, accel is px/s^2, grip is the slide
-// decay rate. Classes run STREET < SPORT < SUPER < HYPER, three cars
-// each; a class is a speed band, so rivals stay competitive with the
-// player's pick.
+// decay rate. Classes run STREET < SPORT < SUPER < HYPER; a class is a
+// speed band, so rivals stay competitive with the player's pick.
 //
 // Parts: 24 bolt-ons (8 ENGINE, 8 TYRE, 8 AERO). The player owns one
 // part per medal earned (first N parts, N = medals earned, capped at
@@ -18,15 +17,21 @@ export const GARAGE = [
   { id: 'bolt', name: 'BOLT', color: '#19d3ff', number: 1, topSpeed: 520, accel: 430, grip: 8, class: 'STREET', desc: 'Balanced all-rounder' },
   { id: 'dart', name: 'DART', color: '#ffb020', number: 3, topSpeed: 490, accel: 500, grip: 8, class: 'STREET', desc: 'Rocket acceleration' },
   { id: 'pulse', name: 'PULSE', color: '#ff9f1c', number: 9, topSpeed: 485, accel: 490, grip: 8, class: 'STREET', desc: 'Steady starter' },
+  { id: 'volt', name: 'VOLT', color: '#c8ff2d', number: 13, topSpeed: 500, accel: 480, grip: 8, class: 'STREET', desc: 'Quick starter' },
+  { id: 'spark', name: 'SPARK', color: '#ff6b9d', number: 14, topSpeed: 495, accel: 470, grip: 9, class: 'STREET', desc: 'Sticky tyres' },
   { id: 'viper', name: 'VIPER', color: '#7dff2d', number: 4, topSpeed: 510, accel: 440, grip: 9, class: 'SPORT', desc: 'Grips like glue' },
   { id: 'ember', name: 'EMBER', color: '#ff5a3d', number: 6, topSpeed: 500, accel: 460, grip: 7, class: 'SPORT', desc: 'Drift-happy' },
   { id: 'surge', name: 'SURGE', color: '#00e5ff', number: 10, topSpeed: 505, accel: 470, grip: 8, class: 'SPORT', desc: 'Mid-pack charger' },
+  { id: 'tempest', name: 'TEMPEST', color: '#2dffa8', number: 15, topSpeed: 508, accel: 450, grip: 8, class: 'SPORT', desc: 'Storm chaser' },
   { id: 'comet', name: 'COMET', color: '#ff2d95', number: 2, topSpeed: 560, accel: 380, grip: 7, class: 'SUPER', desc: 'Top speed monster, loose grip' },
   { id: 'ghost', name: 'GHOST', color: '#b26bff', number: 5, topSpeed: 540, accel: 410, grip: 8, class: 'SUPER', desc: 'Slippery fast' },
   { id: 'nova', name: 'NOVA', color: '#ffe14d', number: 11, topSpeed: 555, accel: 390, grip: 7, class: 'SUPER', desc: 'Bright and rapid' },
+  { id: 'meteor', name: 'METEOR', color: '#ff8c42', number: 16, topSpeed: 565, accel: 385, grip: 7, class: 'SUPER', desc: 'Falling star' },
+  { id: 'phantom', name: 'PHANTOM', color: '#d0d8ff', number: 17, topSpeed: 545, accel: 405, grip: 8, class: 'SUPER', desc: 'Silent speed' },
   { id: 'frost', name: 'FROST', color: '#e8f4ff', number: 7, topSpeed: 515, accel: 430, grip: 9, class: 'HYPER', desc: 'Ice-cold precision' },
   { id: 'onyx', name: 'ONYX', color: '#8a93a6', number: 8, topSpeed: 530, accel: 420, grip: 8, class: 'HYPER', desc: 'Heavy hitter' },
   { id: 'zenith', name: 'ZENITH', color: '#ff3d71', number: 12, topSpeed: 575, accel: 400, grip: 8, class: 'HYPER', desc: 'The fastest car in the game' },
+  { id: 'apex', name: 'APEX', color: '#ff2d2d', number: 18, topSpeed: 570, accel: 415, grip: 8, class: 'HYPER', desc: 'Peak machine' },
 ];
 
 export const PARTS = [

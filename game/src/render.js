@@ -423,13 +423,13 @@ function drawTitle(ctx, game) {
   ctx.fillText('NEON RUSH', VIEW.width / 2, 118);
   ctx.fillStyle = '#ffffff';
   ctx.font = '20px sans-serif';
-  ctx.fillText('12 circuits · 5 modes · 12 cars · 36 medals · 36 feats · 24 parts · 3 cups · 4 weathers', VIEW.width / 2, 156);
-  // Track grid: all twelve circuits on screen, the selected one gold.
+  ctx.fillText('18 circuits · 5 modes · 18 cars · 36 medals · 36 feats · 24 parts · 3 cups · 4 weathers', VIEW.width / 2, 156);
+  // Track grid: all eighteen circuits on screen, the selected one gold.
   // Arrow keys move between rows; LEFT/RIGHT cycles the track.
   const cols = [240, 640, 1040];
   TRACKS.forEach((t, i) => {
     const x = cols[i % 3];
-    const y = 208 + Math.floor(i / 3) * 40;
+    const y = 208 + Math.floor(i / 3) * 32;
     const selected = game.sel.track === i;
     ctx.font = selected ? 'bold 18px sans-serif' : '17px sans-serif';
     ctx.fillStyle = selected ? '#ffc828' : 'rgba(255,255,255,0.55)';
@@ -466,7 +466,7 @@ function drawTitle(ctx, game) {
   ctx.restore();
 }
 
-// The garage: twelve cars in four classes, and the 24-part bench — one
+// The garage: eighteen cars in four classes, and the 24-part bench — one
 // part owned per medal earned, every owned part fitted.
 function drawGarage(ctx, game) {
   ctx.save();
@@ -478,7 +478,7 @@ function drawGarage(ctx, game) {
   ctx.fillText('GARAGE', VIEW.width / 2, 88);
   ctx.fillStyle = '#ffffff';
   ctx.font = '20px sans-serif';
-  ctx.fillText('12 cars in 4 classes · 24 parts — one part per medal earned, every owned part fitted', VIEW.width / 2, 126);
+  ctx.fillText('18 cars in 4 classes · 24 parts — one part per medal earned, every owned part fitted', VIEW.width / 2, 126);
   const blocks = [
     { x: 40, y: 155 },
     { x: 660, y: 155 },
@@ -493,7 +493,7 @@ function drawGarage(ctx, game) {
     ctx.textAlign = 'left';
     ctx.fillText(`${cls} CLASS`, b.x + 10, b.y + 30);
     cars.forEach((car, i) => {
-      const y = b.y + 62 + i * 56;
+      const y = b.y + 62 + i * 44;
       ctx.fillStyle = car.color;
       ctx.beginPath();
       ctx.arc(b.x + 24, y - 6, 11, 0, Math.PI * 2);
