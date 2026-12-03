@@ -13,6 +13,9 @@ export function makeCar(opts) {
     number: opts.number,
     isPlayer: !!opts.isPlayer,
     aiPace: opts.aiPace || 0,
+    // Per-car tuning from the garage (topSpeed/accel/grip); null means
+    // the global CAR values in config.js.
+    stats: opts.stats || null,
     x: 0,
     y: 0,
     angle: 0,
@@ -42,6 +45,8 @@ export function makeCar(opts) {
     drifts: 0,
     spins: 0,
     wallHits: 0,
+    driftScore: 0,
+    eliminated: false,
     // AI state.
     mistakeTimer: 0,
     mistakeIn: 6 + (opts.aiIndex || 0) * 4,
@@ -65,6 +70,8 @@ function angleDiff(a, b) {
 // fx collects events the caller turns into sound/particles.
 export function stepCar(car, ctl, dt, fx) {
   const fxOut = fx || {};
+  // Per-car tuning when the garage gave this car stats, else global.
+  const ST = car.stats || CAR;
   if (car.spinTimer > 0) {
     car.spinTimer -= dt;
     car.angle += car.spinDir * SPIN.spinRate * dt;
@@ -73,18 +80,18 @@ export function stepCar(car, ctl, dt, fx) {
   } else {
     const near = nearestOnTrack(car.x, car.y, car.s);
     car.offTrack = near.dist > TRACK.halfWidth;
-    let top = car.offTrack ? CAR.offroadTop : CAR.topSpeed;
+    let top = car.offTrack ? CAR.offroadTop : ST.topSpeed;
     if (car.boostTimer > 0) top *= BOOST.topMultiplier;
     if (ctl.up) {
-      car.speed += (CAR.accel + (car.boostTimer > 0 ? BOOST.accel : 0)) * dt;
+      car.speed += (ST.accel + (car.boostTimer > 0 ? BOOST.accel : 0)) * dt;
     }
     if (ctl.down) {
       if (car.speed > 20) car.speed -= CAR.brake * dt;
-      else car.speed -= CAR.accel * 0.6 * dt;
+      else car.speed -= ST.accel * 0.6 * dt;
     }
     car.speed -= car.speed * (car.offTrack ? CAR.offroadDrag : CAR.drag) * dt;
     car.speed = clamp(car.speed, -CAR.reverseTop, top);
-    const speedRatio = clamp(Math.abs(car.speed) / CAR.topSpeed, 0, 1);
+    const speedRatio = clamp(Math.abs(car.speed) / ST.topSpeed, 0, 1);
     const steerRate = CAR.steerLow + (CAR.steerHigh - CAR.steerLow) * speedRatio;
     const dir = car.speed >= 0 ? 1 : -1;
     const steer = (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
@@ -96,12 +103,14 @@ export function stepCar(car, ctl, dt, fx) {
       const target = steer * car.speed * DRIFT.slideFactor;
       car.slide += (target - car.slide) * Math.min(1, DRIFT.driftGrip * dt);
       car.boostMeter = Math.min(1, car.boostMeter + dt / DRIFT.meterFillSeconds);
+      // Drift King scoring: points for speed while sliding.
+      car.driftScore += Math.abs(car.speed) * dt * 0.1;
       if (fxOut.smoke) fxOut.smoke(car);
     } else {
-      car.slide *= Math.max(0, 1 - CAR.grip * dt);
+      car.slide *= Math.max(0, 1 - ST.grip * dt);
       if (wasDrifting && car.driftTime > DRIFT.minTimeForBurst && !car.offTrack) {
         // A clean drift exit pays a short speed burst.
-        car.speed = Math.min(car.speed + DRIFT.burst, CAR.topSpeed * 1.12);
+        car.speed = Math.min(car.speed + DRIFT.burst, ST.topSpeed * 1.12);
         car.drifts += 1;
         if (fxOut.driftBurst) fxOut.driftBurst(car);
       }
@@ -210,7 +219,7 @@ export function aiControl(car, dt, ctx) {
   let pace = car.aiPace;
   if (gap > 0) pace *= 1 + Math.min(AI.rubberBehindBonus, (gap / AI.rubberRange) * AI.rubberBehindBonus);
   else pace *= 1 - Math.min(AI.rubberAheadPenalty, (-gap / AI.rubberRange) * AI.rubberAheadPenalty);
-  const targetTop = CAR.topSpeed * pace;
+  const targetTop = (car.stats ? car.stats.topSpeed : CAR.topSpeed) * pace;
 
   // Aim point: further ahead at speed, nearer (and late) during a mistake.
   const look = car.mistakeTimer > 0

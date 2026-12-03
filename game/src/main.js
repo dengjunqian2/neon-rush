@@ -2,14 +2,18 @@
 // states, the loop, lap and position tracking, wrong-way detection, the
 // timer and best lap, drift and boost meters, particles, tyre marks and
 // smoke, and the start and restart paths.
-import { AI, BOOST, CAR, COLORS, DRIFT, RACE, SHOT_SEED, TRACK, VIEW } from './config.js';
+import { AI, CAR, RACE, SHOT_SEED, TRACK } from './config.js';
 import { SoundBank } from './audio.js';
 import { aiControl, autopilotControl, makeCar, separateCars, stepCar } from './cars.js';
+import { GARAGE } from './garage.js';
 import { Input } from './input.js';
+import { checkMedals } from './medals.js';
+import { MODES } from './modes.js';
 import { makeRng } from './random.js';
 import { draw } from './render.js';
 import { stageShot } from './shots.js';
-import { START_S, boostPads, gates, nearestOnTrack, oilSlicks, pointAt, trackLength } from './track.js';
+import { START_S, boostPads, currentTrackId, gates, loadTrack, nearestOnTrack, oilSlicks, pointAt, trackLength } from './track.js';
+import { TRACKS } from './tracks.js';
 
 const LAP_MS = 1000;
 
@@ -71,7 +75,26 @@ export function createGame(canvas) {
     minimapDots: 0,
     frame: 0,
     debug: null,
+    // v3: title-screen selection (row 0 track, 1 mode, 2 car), the
+    // active mode, championship state, mode timers, earned medal.
+    sel: { row: 0, track: 0, mode: 0, car: 0 },
+    mode: 'race',
+    champ: null,
+    champNext: false,
+    champDone: false,
+    driftTimer: 0,
+    elimTimer: 0,
+    elimCounter: 0,
+    earnedMedal: null,
   };
+
+  function modeDef() {
+    return MODES.find((m) => m.id === game.mode) || MODES[0];
+  }
+
+  function lapsToWin() {
+    return modeDef().laps;
+  }
 
   // ---- race setup -------------------------------------------------------
   function placeCar(car, s, lateral) {
@@ -105,18 +128,33 @@ export function createGame(canvas) {
     car.drifts = 0;
     car.spins = 0;
     car.wallHits = 0;
+    car.driftScore = 0;
+    car.eliminated = false;
+    car.elimOrder = 0;
     car.mistakeTimer = 0;
     car.targetSpeed = 0;
   }
 
   function resetRace() {
+    game.mode = MODES[game.sel.mode].id;
+    const modeDef = MODES[game.sel.mode];
     game.cars = [];
-    const grid = [
-      { name: 'YOU', color: COLORS.player, number: 1, isPlayer: true },
-      { name: 'NOVA', color: COLORS.rivals[0], number: 2, aiPace: AI.paces[0], aiIndex: 0 },
-      { name: 'AMBER', color: COLORS.rivals[1], number: 3, aiPace: AI.paces[1], aiIndex: 1 },
-      { name: 'VOLT', color: COLORS.rivals[2], number: 4, aiPace: AI.paces[2], aiIndex: 2 },
-    ];
+    // Grid from the garage: the player's pick plus the next three cars
+    // after it. Time Trial is solo; the other modes run four cars.
+    const playerDef = GARAGE[game.sel.car];
+    const rivals = [];
+    for (let i = 1; i <= 3; i += 1) rivals.push(GARAGE[(game.sel.car + i) % GARAGE.length]);
+    // Paces by speed rank: the fastest rival car gets the lowest pace,
+    // so the field's target speeds cluster (~450-460) and the race stays
+    // close no matter which car the player picks. Without this, the
+    // fastest car with the fastest pace (COMET 560 x 0.94 = 526) would
+    // outrun the default pick (BOLT 520) on every straight.
+    const paceById = new Map();
+    [...rivals].sort((a, b) => b.topSpeed - a.topSpeed)
+      .forEach((r, i) => paceById.set(r.id, AI.paces[2 - i]));
+    const grid = [{ ...playerDef, name: 'YOU', isPlayer: true, stats: playerDef }];
+    rivals.forEach((r, i) => grid.push({ ...r, aiPace: paceById.get(r.id), aiIndex: i, stats: r }));
+    const racers = modeDef.id === 'time' ? grid.slice(0, 1) : grid.slice(0, modeDef.cars);
     // Staggered grid just behind the start line, spaced so the cars do
     // not overlap at spawn: two columns, 30 px apart along the track and
     // 52 px apart sideways. Fast AI on pole, player in the second row.
@@ -127,9 +165,9 @@ export function createGame(canvas) {
       { s: START_S - 130, lat: 26 },
     ];
     // Grid order: fast AI on pole, then player, then the other two.
-    const order = [1, 2, 0, 3];
-    for (let i = 0; i < 4; i += 1) {
-      const def = grid[order[i]];
+    const order = racers.length === 1 ? [0] : [1, 2, 0, 3];
+    for (let i = 0; i < racers.length; i += 1) {
+      const def = racers[order[i]];
       const car = makeCar(def);
       placeCar(car, slots[i].s, slots[i].lat);
       car.gridSlot = i;
@@ -140,6 +178,11 @@ export function createGame(canvas) {
     game.player = game.cars[0];
     game.raceTime = 0;
     game.lapStartTime = 0;
+    game.bestLap = null;
+    game.earnedMedal = null;
+    game.driftTimer = modeDef.duration || 0;
+    game.elimTimer = modeDef.interval || 0;
+    game.elimCounter = 0;
     game.toasts = [];
     game.banner = null;
     game.bannerT = 0;
@@ -151,11 +194,55 @@ export function createGame(canvas) {
     game.graceTimer = 0;
     game.resultsTimer = 0;
     game.results = null;
-    game.lastPos = 3;
+    game.lastPos = racers.length;
     game.rng = makeRng(SHOT_SEED);
   }
 
+  // Cycle the title-screen selection on the active row (0 track, 1 mode,
+  // 2 car). Switching track reloads it and re-places the grid so the
+  // title backdrop shows the chosen circuit.
+  function cycleSel(dir) {
+    if (game.sel.row === 0) {
+      game.sel.track = (game.sel.track + dir + TRACKS.length) % TRACKS.length;
+      loadTrack(TRACKS[game.sel.track]);
+      resetRace();
+    } else if (game.sel.row === 1) {
+      game.sel.mode = (game.sel.mode + dir + MODES.length) % MODES.length;
+    } else {
+      game.sel.car = (game.sel.car + dir + GARAGE.length) % GARAGE.length;
+      resetRace();
+    }
+    sound.click();
+  }
+
   function startCountdown() {
+    const def = MODES[game.sel.mode];
+    game.mode = def.id;
+    if (def.id === 'champ') {
+      if (game.champ && game.champNext) {
+        // Next round of the championship, on the next circuit.
+        game.champ.round += 1;
+        game.champNext = false;
+        const tid = def.rounds[game.champ.round];
+        game.sel.track = tid;
+        loadTrack(TRACKS[tid]);
+      } else if (game.champ && game.champDone) {
+        // Championship over — start a fresh one.
+        game.champ = null;
+        game.champDone = false;
+      }
+      if (!game.champ) {
+        game.champ = { round: 0, tracks: def.rounds, points: {} };
+        const tid = def.rounds[0];
+        game.sel.track = tid;
+        loadTrack(TRACKS[tid]);
+      }
+    } else {
+      game.champ = null;
+      game.champDone = false;
+      game.champNext = false;
+      if (currentTrackId !== game.sel.track) loadTrack(TRACKS[game.sel.track]);
+    }
     resetRace();
     game.state = 'countdown';
     game.countdownT = RACE.countdownSeconds;
@@ -164,16 +251,68 @@ export function createGame(canvas) {
   }
 
   function showResults() {
-    const finished = game.cars.filter((c) => c.finished).sort((a, b) => a.finishTime - b.finishTime);
-    const racing = game.cars.filter((c) => !c.finished).sort((a, b) => b.progress - a.progress);
-    const order = [...finished, ...racing];
+    const def = modeDef();
+    let order;
+    if (game.mode === 'drift') {
+      // Drift King ranks by drift score, not by finishing.
+      order = [...game.cars].sort((a, b) => b.driftScore - a.driftScore);
+    } else if (game.mode === 'elim') {
+      // Survivors by progress, then the eliminated in reverse order of
+      // elimination (last out ranks highest of the eliminated).
+      const alive = game.cars.filter((c) => !c.eliminated).sort((a, b) => b.progress - a.progress);
+      const dead = game.cars.filter((c) => c.eliminated).sort((a, b) => (b.elimOrder || 0) - (a.elimOrder || 0));
+      order = [...alive, ...dead];
+    } else {
+      const finished = game.cars.filter((c) => c.finished).sort((a, b) => a.finishTime - b.finishTime);
+      const racing = game.cars.filter((c) => !c.finished).sort((a, b) => b.progress - a.progress);
+      order = [...finished, ...racing];
+    }
+    const playerPos = order.indexOf(game.player) + 1;
+    const totalTime = game.player.finished ? game.player.finishTime : game.raceTime;
+    // Championship points and rounds.
+    let champWon = false;
+    let champStandings = null;
+    if (game.mode === 'champ' && game.champ) {
+      for (let i = 0; i < order.length; i += 1) {
+        const pts = def.points[i] || 0;
+        game.champ.points[order[i].name] = (game.champ.points[order[i].name] || 0) + pts;
+      }
+      champStandings = Object.entries(game.champ.points)
+        .map(([name, pts]) => ({ name, pts }))
+        .sort((a, b) => b.pts - a.pts);
+      if (game.champ.round < def.rounds.length - 1) {
+        game.champNext = true;
+      } else {
+        game.champDone = true;
+        champWon = champStandings.length > 0 && champStandings[0].name === game.player.name;
+      }
+    }
+    const earned = checkMedals({
+      mode: game.mode,
+      trackId: currentTrackId,
+      playerPos,
+      totalTime,
+      driftScore: game.player.driftScore,
+      boosts: game.player.boosts,
+      drifts: game.player.drifts,
+      spins: game.player.spins,
+      bestLap: game.bestLap,
+      champWon,
+    });
+    game.earnedMedal = earned.length > 0 ? earned[0] : null;
     game.results = {
       order,
-      totalTime: game.player.finished ? game.player.finishTime : game.raceTime,
+      totalTime,
       bestLap: game.bestLap,
       boosts: game.player.boosts,
       drifts: game.player.drifts,
       spins: game.player.spins,
+      mode: game.mode,
+      driftScore: game.player.driftScore,
+      champStandings,
+      champRound: game.champ ? game.champ.round + 1 : 0,
+      champRounds: def.rounds ? def.rounds.length : 0,
+      earnedMedal: game.earnedMedal,
     };
     game.state = 'results';
     sound.fanfare();
@@ -230,14 +369,14 @@ export function createGame(canvas) {
         car.nextGate = 1;
         if (car.isPlayer) {
           sound.lapChime();
-          if (car.lap === TRACK.laps) {
+          if (car.lap === lapsToWin()) {
             game.banner = 'FINAL LAP';
             game.bannerT = 2.2;
             game.finalLapShown = true;
             sound.finalLapSting();
           }
         }
-        if (car.lapsDone >= TRACK.laps) {
+        if (car.lapsDone >= lapsToWin()) {
           car.finished = true;
           car.finishTime = game.raceTime;
           if (car.isPlayer) {
@@ -338,6 +477,39 @@ export function createGame(canvas) {
     if (game.state !== 'race') return;
     game.raceTime += dt;
 
+    // Mode timers: elimination drops the last car on the clock, drift
+    // ends when the time runs out.
+    if (game.mode === 'elim') {
+      game.elimTimer -= dt;
+      if (game.elimTimer <= 0) {
+        game.elimTimer = modeDef().interval;
+        const racing = game.cars.filter((c) => !c.eliminated && !c.finished).sort((a, b) => a.progress - b.progress);
+        if (racing.length > 1) {
+          const last = racing[0];
+          last.eliminated = true;
+          last.elimOrder = (game.elimCounter += 1);
+          game.toasts.push({ text: `${last.name} eliminated!`, t: 1.6 });
+          if (last.isPlayer) {
+            showResults();
+            return;
+          }
+          const alive = game.cars.filter((c) => !c.eliminated);
+          if (alive.length === 1 && alive[0].isPlayer) {
+            game.player.finished = true;
+            game.player.finishTime = game.raceTime;
+            if (game.resultsTimer <= 0) game.resultsTimer = RACE.resultsDelay;
+          }
+        }
+      }
+    } else if (game.mode === 'drift') {
+      game.driftTimer -= dt;
+      if (game.driftTimer <= 0 && game.resultsTimer <= 0) {
+        game.player.finished = true;
+        game.player.finishTime = modeDef().duration;
+        game.resultsTimer = RACE.resultsDelay;
+      }
+    }
+
     // Player.
     const p = game.player;
     const ctl = game.autoplay
@@ -346,9 +518,9 @@ export function createGame(canvas) {
     const effects = fx();
     stepCar(p, ctl, dt, effects);
 
-    // AI rivals.
+    // AI rivals (eliminated cars sit out).
     for (const car of game.cars) {
-      if (car.isPlayer || car.finished) continue;
+      if (car.isPlayer || car.finished || car.eliminated) continue;
       const actl = aiControl(car, dt, { rng: game.rng, playerProgress: p.progress, time: game.time });
       stepCar(car, actl, dt, effects);
     }
@@ -396,8 +568,9 @@ export function createGame(canvas) {
 
     // Engine + crowd sound follows the player.
     const nearStart = p.s < 220 || p.s > trackLength - 220;
+    const playerTop = p.stats ? p.stats.topSpeed : CAR.topSpeed;
     sound.setEngine(
-      clamp(Math.abs(p.speed) / CAR.topSpeed, 0, 1.4),
+      clamp(Math.abs(p.speed) / playerTop, 0, 1.4),
       p.boostTimer > 0,
       p.drifting,
       nearStart,
@@ -420,7 +593,17 @@ export function createGame(canvas) {
       sound.setMuted(game.muted);
     }
     if (game.state === 'title') {
-      if (input.wasPressed('Enter') || input.wasPressed('Space') || input.clicked) {
+      if (input.wasPressed('ArrowUp')) {
+        game.sel.row = (game.sel.row + 2) % 3;
+        sound.click();
+      } else if (input.wasPressed('ArrowDown')) {
+        game.sel.row = (game.sel.row + 1) % 3;
+        sound.click();
+      } else if (input.wasPressed('ArrowLeft')) {
+        cycleSel(-1);
+      } else if (input.wasPressed('ArrowRight')) {
+        cycleSel(1);
+      } else if (input.wasPressed('Enter') || input.wasPressed('Space') || input.clicked) {
         startCountdown();
       }
     } else if (game.state === 'countdown') {
@@ -482,6 +665,8 @@ export function createGame(canvas) {
     },
     position: () => playerPosition(),
     state: () => game.state,
+    trackId: () => currentTrackId,
+    mode: () => game.mode,
     trackLength: () => trackLength,
     boostPadS: (i) => boostPads[i].s,
     oilSlickS: (i) => oilSlicks[i].s,
@@ -489,8 +674,18 @@ export function createGame(canvas) {
   };
 
   game.start = () => {
-    resetRace();
     const params = new URLSearchParams(window.location.search);
+    // ?track=N and ?mode=id pick the circuit and mode before the first
+    // reset, so staged screenshots can use any track/mode combination.
+    const trackParam = Number(params.get('track'));
+    if (Number.isFinite(trackParam) && TRACKS[trackParam]) {
+      game.sel.track = trackParam;
+      loadTrack(TRACKS[trackParam]);
+    }
+    const modeParam = params.get('mode');
+    const modeIdx = MODES.findIndex((m) => m.id === modeParam);
+    if (modeIdx >= 0) game.sel.mode = modeIdx;
+    resetRace();
     const shot = params.get('shot');
     const seed = Number(params.get('seed'));
     if (Number.isFinite(seed)) game.rng = makeRng(seed);
